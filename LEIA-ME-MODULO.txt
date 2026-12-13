@@ -1,0 +1,28 @@
+JARVIN v2.6 - o que há de novo
+==============================
+APP JARVIS
+- Deixe o APK em /sdcard/Download ou /sdcard/Jarvin (pode ser o .zip "Jarvin-APK" do GitHub, o módulo descompacta).
+- Instalar: su -c jarvin instalar-app      (ou: instalar-app /caminho/do/arquivo.apk)
+- Também tenta sozinho ao instalar o módulo e uma vez no boot.
+- Se disser que a assinatura não confere, ele oferece trocar o app (só o com.jarvin.app).
+
+APAGAR / ABRIR APPS
+- apague o instagram e o kwai   |   abra o whatsapp   |   reinstale o kwai
+- Acha pelo nome que aparece na tela (o app Jarvis grava a lista na 1ª abertura) e pelo pacote.
+- Se o nome servir para vários apps, mostra as opções e NÃO apaga; repita com o nome mais completo.
+- Se não conseguir apagar, mostra o motivo real (ex.: app de administrador do aparelho) e tenta resolver.
+
+MÚSICA
+- musica app spotify                       escolhe o app que toca e já passa a anotar o que você ouve nele
+- musica apps spotify, youtube music       acompanha vários apps (o primeiro toca)
+- tocar música minha                       toca a que você MAIS ouve (ex.: "Jarvis tocar música minha")
+- musica top | musica agora | musica ouvir on/off | musica zerar
+- pausar | próxima | anterior | tocar <música ou artista>
+O histórico é local (/data/adb/jarvin/musica_hist.tsv). Para ele aprender, ouça músicas por um tempo
+no app escolhido: conta como reprodução quando passa de 30 segundos.
+
+MÍDIAS E APARELHO (usa root)
+- fotos | vídeos | áudios | downloads | documentos | capturas (ex.: fotos hoje, vídeos maiores, fotos do whatsapp)
+- mídias | buscar arquivo <nome> | abrir arquivo <nome> | tirar print
+- contatos [nome] | ligações | sms [texto] | agenda | notificações | aparelho | o que está aberto
+- ligar/desligar wifi, bluetooth, dados móveis, modo avião | brilho 60 | volume 40

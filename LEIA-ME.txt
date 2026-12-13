@@ -18,3 +18,13 @@ Como funciona
 - Na pesquisa, a seção "Fontes" vira cards. Tocar num card abre a página DENTRO do app
   (navegador interno com voltar, fechar e "abrir no navegador").
 - A tela principal nunca carrega sites; só o navegador interno carrega, e ele não tem acesso root.
+
+IA online (v2.5)
+- Engrenagem > IA online: escolha Claude, ChatGPT, Gemini, Groq ou OpenRouter, cole a chave de API e salve.
+- Na tela principal, toque em "IA online" para conversar. "Pesquise ..." continua usando a pesquisa do módulo (com os links).
+- "Comandos" volta ao modo normal do Jarvin.
+
+Novidades da v2.6
+- O app grava a lista "nome na tela -> pacote" para o módulo achar apps pelo nome (apagar, abrir, música).
+- Atalhos novos em "Executar comandos" (música, contatos, ligações, SMS, agenda, print) e "Mídias e arquivos".
+- Comandos de música, abrir apps e mídias funcionam também no modo "IA online" (não vão para a IA).

@@ -39,6 +39,10 @@ header button{background:none;border:0;color:var(--txt);padding:8px;display:flex
 .bars i:nth-child(1){height:14px}.bars i:nth-child(2){height:24px}.bars i:nth-child(3){height:34px}
 .ok .dot{background:var(--ok);color:var(--ok)}.ok b{color:var(--ok)}
 .bad .dot{background:var(--bad);color:var(--bad)}.bad b{color:var(--bad)}
+.modo{display:flex;gap:8px;margin:0 0 8px;flex:none}
+.modo span{flex:1;text-align:center;padding:8px 6px;border:1px solid #17456b;border-radius:18px;font-size:14px;color:var(--mut);background:#050d19}
+.modo span.on{color:var(--txt);border-color:var(--cyan);background:#0b2a4a;box-shadow:0 0 10px rgba(41,182,246,.35)}
+#sheet select.f{background:#040c17}
 /* chat */
 #chat{display:none;flex:1;min-height:0;overflow-y:auto;padding:4px 0 10px;scrollbar-width:none}
 #chat::-webkit-scrollbar{display:none}
@@ -76,7 +80,7 @@ a.lk{color:var(--cyan2);text-decoration:underline}
 .chip:active{border-color:var(--cyan);background:#0b2240}
 .app{display:flex;align-items:center;gap:12px;padding:12px 6px;border-bottom:1px solid #10304d;font-size:16px}
 .app small{color:var(--mut);font-size:12px;display:block}
-#sheet input.f{width:100%;background:#040c17;border:1px solid #1d6aa8;border-radius:12px;color:var(--txt);font-size:16px;padding:11px 12px;margin-bottom:10px;outline:0}
+#sheet .f{width:100%;color-scheme:dark;background:#040c17;border:1px solid #1d6aa8;border-radius:12px;color:var(--txt);font-size:16px;padding:11px 12px;margin-bottom:10px;outline:0}
 .btn{display:inline-block;padding:11px 18px;border-radius:12px;border:1px solid var(--cyan);background:#0b2a4a;color:var(--txt);font-size:15px;margin-right:8px}
 </style>
 </head>
@@ -94,6 +98,7 @@ a.lk{color:var(--cyan2);text-decoration:underline}
   </div>
   <div id="chat"></div>
 
+  <div class="modo"><span data-m="cmd">⚡ Comandos</span><span data-m="ia" id="mIA">🧠 IA online</span></div>
   <div class="inbox">
     <button class="ib" id="bMic" aria-label="Voz"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <input id="in" type="text" placeholder="Digite um comando..." enterkeyhint="send" autocomplete="off" autocapitalize="sentences">
@@ -184,6 +189,26 @@ function addMsg(tipo,html){
   chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d;
 }
 
+
+/* ---------- IA online ---------- */
+var PROV={claude:['Claude (Anthropic)','claude-sonnet-5-5'],openai:['ChatGPT (OpenAI)','gpt-4o-mini'],gemini:['Gemini (Google)','gemini-2.0-flash'],groq:['Groq (grátis)','openai/gpt-oss-20b'],openrouter:['OpenRouter','openai/gpt-4o-mini']};
+function ls(k,d){try{var v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}}
+function ss(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+var hist=[];
+var CMD_RE=/^\s*(jarvi[sn]\s*,?\s*)?(pesquis|busque|buscar|procure|toc(ar|a|que)\b|colo(que|ca)\b|abr(a|e|ir)\b|paus|pr[oó]xim|pular|anterior|continu|retom|m[uú]sica|fotos?\b|v[ií]deos?\b|[aá]udios?\b|downloads?\b|documentos?\b|capturas?\b|prints?\b|tire\b|tirar\b|m[ií]dias?\b|contatos?\b|liga[cç][oõ]es|chamadas|sms\b|agenda|notifica|aparelho|lig(ar|ue)\b|desli|ative\b|desative|brilho|volume|apague|apaga\b|desinstal|reinstal|instal|bateria|armazenamento|rede\b|escan|seguran|alertas|vigia|otimiz|limp|lixeira|duplicad|arquivos|o que est[aá] (tocando|aberto))/i;
+function modoAtual(){return ls('modo','cmd')}
+function pintaModo(){ var m=modoAtual(), pv=ls('ia_prov','claude'); document.querySelectorAll('.modo span').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-m')===m)}); $('#mIA').textContent='🧠 IA online · '+PROV[pv][0].split(' ')[0]; inp.placeholder= m==='ia'?'Converse com a IA... (ou "pesquise ...")':'Digite um comando...' }
+document.querySelectorAll('.modo span').forEach(function(x){ x.onclick=function(){ ss('modo',x.getAttribute('data-m')); pintaModo(); if(x.getAttribute('data-m')==='ia'&&!ls('ia_key','')) abreConfig() } });
+function sistemaIA(){ return 'Você é o Jarvis, assistente pessoal do Senhor '+nomeSalvo()+', dentro do celular dele. Responda sempre em português do Brasil, de forma direta, calorosa e honesta, no tamanho certo (curto para coisas simples, detalhado quando pedirem). Se não souber, diga que não sabe. Você conversa e aconselha; comandos do aparelho são executados pelos botões e pelo modo Comandos.' }
+function enviarIA(txt){
+  var key=ls('ia_key',''); if(!key){ rodando.el.textContent='Falta a chave de API da IA online. Toque na engrenagem e cole a chave.'; rodando=null; setRodando(false); abreConfig(); return }
+  hist.push({r:'user',t:txt}); if(hist.length>14) hist=hist.slice(-14);
+  rodando.ia=true;
+  var pv=ls('ia_prov','claude'), md=ls('ia_model','')||PROV[pv][1];
+  if(demo){ var id=rodando.id; setTimeout(function(){onSaida(id,btoa('Resposta de exemplo da IA online ('+PROV[pv][0]+').')); onFim(id,0)},600); return }
+  Jarvin.ia(rodando.id,pv,key,md,sistemaIA(),JSON.stringify(hist));
+}
+
 /* ---------- envio ---------- */
 function entrarChat(){document.body.classList.add('chat')}
 function voltar(){ // chamado pelo botão voltar do Android
@@ -198,12 +223,14 @@ function enviar(txt){
   var m=addMsg('j'); var id='m'+(++seq);
   rodando={id:id,el:m.querySelector('.cont'),raw:''}; rodando.el.innerHTML='<span class="dots"><span></span><span></span><span></span></span>';
   setRodando(true);
+  if(modoAtual()==='ia'&&!CMD_RE.test(txt))return enviarIA(txt);
   if(demo)return demoRun(txt);
   Jarvin.executar(id,txt);
 }
 function onSaida(id,b){ if(!rodando||rodando.id!==id)return; rodando.raw+=dec(b); rodando.el.innerHTML=render(rodando.raw); chat.scrollTop=chat.scrollHeight }
 function onFim(id,code){ if(!rodando||rodando.id!==id)return;
   if(!rodando.raw.trim()) rodando.el.textContent='(sem resposta — confira se o módulo Jarvin está instalado e se o root foi liberado)';
+  if(rodando.ia&&code===0&&rodando.raw.trim()&&!/^(Erro|A IA online respondeu)/.test(rodando.raw)) hist.push({r:'assistant',t:rodando.raw.trim()}); else if(rodando.ia&&hist.length) hist.pop();
   ultima=rodando.raw; rodando=null; setRodando(false); chat.scrollTop=chat.scrollHeight }
 function onVoz(b){ var t=dec(b); if(t){inp.value=t; enviar()} }
 $('#bSend').onclick=function(){ if(rodando){ if(!demo)Jarvin.parar(); return } enviar() };
@@ -223,8 +250,8 @@ document.querySelectorAll('.card').forEach(function(b){ b.onclick=function(){
   var a=b.getAttribute('data-a');
   if(a==='pesq'){ inp.value='pesquise '; inp.focus(); var n=inp.value.length; inp.setSelectionRange(n,n);
     abre('Pesquisar na internet','<div style="color:var(--mut);margin-bottom:10px">Digite o assunto e envie. Os links aparecem aqui no app.</div>'+chips([['Pesquisa normal','pesquise '],['Pesquisa a fundo','pesquise a fundo ']])); }
-  if(a==='exec') abre('Executar comandos',chips([['📦 Armazenamento','armazenamento'],['🔋 Bateria','bateria'],['🌐 Analisar rede','rede'],['🛡️ Procurar vírus','escanear'],['🔔 Alertas','alertas'],['⚡ Otimizar','otimizar'],['👁️ Ligar vigia 24h','vigia on'],['📋 Ajuda','ajuda']]));
-  if(a==='anal') abre('Analisar arquivos',chips([['📁 Arquivos grandes','arquivos grandes'],['🧬 Duplicados','arquivos duplicados'],['🧹 Limpar cache','limpar cache'],['🦠 Escanear arquivos','escanear arquivos'],['📦 Armazenamento','armazenamento']]));
+  if(a==='exec') abre('Executar comandos',chips([['🎵 Tocar música minha','tocar música minha'],['⏸️ Pausar','pausar'],['⏭️ Próxima','próxima'],['🎧 O que está tocando','o que está tocando'],['🏆 Mais ouvidas','musica top'],['🎼 Escolher app de música','musica app '],['📸 Tirar print','tirar print'],['📱 Aparelho','aparelho'],['🔔 Notificações','notificações'],['👤 Contatos','contatos'],['📞 Ligações','ligações'],['✉️ SMS','sms'],['📅 Agenda','agenda'],['📦 Armazenamento','armazenamento'],['🔋 Bateria','bateria'],['🌐 Analisar rede','rede'],['🛡️ Procurar vírus','escanear'],['🔔 Alertas','alertas'],['⚡ Otimizar','otimizar'],['👁️ Vigia 24h','vigia on'],['📋 Ajuda','ajuda']]));
+  if(a==='anal') abre('Mídias e arquivos',chips([['📷 Fotos','fotos'],['🎬 Vídeos','vídeos'],['🎵 Áudios','áudios'],['📥 Downloads','downloads'],['📄 Documentos','documentos'],['🖼️ Capturas de tela','capturas de tela'],['📊 Resumo das mídias','mídias'],['🔎 Buscar arquivo...','buscar arquivo '],['📂 Abrir arquivo...','abrir arquivo '],['📁 Arquivos grandes','arquivos grandes'],['🧬 Duplicados','arquivos duplicados'],['🧹 Limpar cache','limpar cache'],['🦠 Escanear arquivos','escanear arquivos']]));
   if(a==='apps') listaApps();
 }});
 function listaApps(){
@@ -235,14 +262,26 @@ function listaApps(){
   $('#la').onclick=function(e){var a=e.target.closest('[data-p]'); if(a){ if(!demo)Jarvin.abrirApp(a.getAttribute('data-p')); fecha() }};
 }
 $('#bMenu').onclick=function(){ abre('Menu','<span class="chip" id="mNova">🗑️ Nova conversa</span><span class="chip" id="mCopia">📋 Copiar última resposta</span><span class="chip" id="mAjuda">❓ Comandos</span>');
-  $('#mNova').onclick=function(){ if(rodando)return; chat.innerHTML=''; document.body.classList.remove('chat'); fecha() };
+  $('#mNova').onclick=function(){ if(rodando)return; chat.innerHTML=''; hist=[]; document.body.classList.remove('chat'); fecha() };
   $('#mCopia').onclick=function(){ if(ultima){ if(demo)navigator.clipboard&&navigator.clipboard.writeText(ultima); else Jarvin.copiar(ultima) } fecha() };
   $('#mAjuda').onclick=function(){ fecha(); enviar('ajuda') };
 };
-$('#bCfg').onclick=function(){ abre('Configurações','<div style="color:var(--mut);margin-bottom:8px">Como devo te chamar?</div><input class="f" id="fn" value="'+esc(nomeSalvo())+'"><span class="btn" id="sv">Salvar</span><span class="btn" id="ts">Testar módulo</span>');
-  $('#sv').onclick=function(){ var v=$('#fn').value.trim()||'Alexandre'; try{localStorage.setItem('nome',v)}catch(e){} mostraNome(); fecha() };
+function abreConfig(){
+  var pv=ls('ia_prov','claude');
+  var opts=Object.keys(PROV).map(function(k){return '<option value="'+k+'"'+(k===pv?' selected':'')+'>'+PROV[k][0]+'</option>'}).join('');
+  abre('Configurações','<div style="color:var(--mut);margin-bottom:6px">Como devo te chamar?</div><input class="f" id="fn" value="'+esc(nomeSalvo())+'">'+
+   '<div style="color:var(--cyan2);margin:6px 0">🧠 IA online</div>'+
+   '<select class="f" id="fp">'+opts+'</select>'+
+   '<input class="f" id="fk" type="password" placeholder="Chave de API" value="'+esc(ls('ia_key',''))+'" autocomplete="off">'+
+   '<input class="f" id="fm" placeholder="Modelo" value="'+esc(ls('ia_model','')||PROV[pv][1])+'">'+
+   '<div style="color:var(--mut);font-size:12.5px;margin-bottom:10px">A chave fica só neste celular, dentro do app. Depois toque em "IA online" na tela principal.</div>'+
+   '<span class="btn" id="sv">Salvar</span><span class="btn" id="ts">Testar módulo</span>');
+  $('#fp').onchange=function(){ $('#fm').value=PROV[this.value][1] };
+  $('#sv').onclick=function(){ var v=$('#fn').value.trim()||'Alexandre'; ss('nome',v); ss('ia_prov',$('#fp').value); ss('ia_key',$('#fk').value.trim()); ss('ia_model',$('#fm').value.trim()); mostraNome(); pintaModo(); fecha() };
   $('#ts').onclick=function(){ fecha(); checa() };
-};
+}
+$('#bCfg').onclick=abreConfig;
+pintaModo();
 
 /* ---------- demonstração (só para ver a interface fora do app) ---------- */
 function demoRun(txt){

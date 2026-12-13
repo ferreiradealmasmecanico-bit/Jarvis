@@ -19,7 +19,14 @@ import android.webkit.WebViewClient;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -130,6 +137,7 @@ public class MainActivity extends Activity {
                     p.waitFor();
                 } catch (Exception ignored) { }
                 js("onStatus(" + root + "," + modulo + ")");
+                if (root) sincronizarApps();
             }).start();
         }
 
@@ -157,6 +165,20 @@ public class MainActivity extends Activity {
                 }
                 atual.set(null);
                 js("onFim('" + id + "'," + code + ")");
+            }).start();
+        }
+
+
+        /** IA online (Claude, ChatGPT, Gemini, Groq, OpenRouter). Roda no app, sem root. */
+        @JavascriptInterface
+        public void ia(final String id, final String prov, final String key, final String model,
+                       final String sistema, final String hist) {
+            new Thread(() -> {
+                String out;
+                try { out = chamarIA(prov, key, model, sistema, hist); }
+                catch (Exception e) { out = "Erro ao falar com a IA online: " + e.getMessage(); }
+                js("onSaida('" + id + "','" + b64(out + "\n") + "')");
+                js("onFim('" + id + "',0)");
             }).start();
         }
 
@@ -193,6 +215,107 @@ public class MainActivity extends Activity {
                 else Toast.makeText(MainActivity.this, "Não consegui abrir", Toast.LENGTH_SHORT).show();
             });
         }
+    }
+
+
+    private static String lerTudo(InputStream in) throws Exception {
+        if (in == null) return "";
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096]; int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        return new String(bo.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private static String chamarIA(String prov, String key, String model, String sistema, String hist) throws Exception {
+        if (key == null || key.trim().isEmpty()) return "Falta a chave de API. Toque na engrenagem e cole a chave.";
+        JSONArray h = new JSONArray(hist);   // [{r:"user"|"assistant", t:"texto"}]
+        String endereco; JSONObject body = new JSONObject();
+        boolean claude = prov.equals("claude"), gemini = prov.equals("gemini");
+
+        if (claude) {
+            endereco = "https://api.anthropic.com/v1/messages";
+            body.put("model", model); body.put("max_tokens", 1500); body.put("system", sistema);
+            JSONArray m = new JSONArray();
+            for (int i = 0; i < h.length(); i++) {
+                JSONObject o = h.getJSONObject(i);
+                m.put(new JSONObject().put("role", o.getString("r")).put("content", o.getString("t")));
+            }
+            body.put("messages", m);
+        } else if (gemini) {
+            endereco = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+            body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", sistema))));
+            JSONArray c = new JSONArray();
+            for (int i = 0; i < h.length(); i++) {
+                JSONObject o = h.getJSONObject(i);
+                String papel = o.getString("r").equals("assistant") ? "model" : "user";
+                c.put(new JSONObject().put("role", papel).put("parts", new JSONArray().put(new JSONObject().put("text", o.getString("t")))));
+            }
+            body.put("contents", c);
+        } else {  // ChatGPT, Groq, OpenRouter (formato OpenAI)
+            if (prov.equals("groq")) endereco = "https://api.groq.com/openai/v1/chat/completions";
+            else if (prov.equals("openrouter")) endereco = "https://openrouter.ai/api/v1/chat/completions";
+            else endereco = "https://api.openai.com/v1/chat/completions";
+            body.put("model", model);
+            JSONArray m = new JSONArray();
+            m.put(new JSONObject().put("role", "system").put("content", sistema));
+            for (int i = 0; i < h.length(); i++) {
+                JSONObject o = h.getJSONObject(i);
+                m.put(new JSONObject().put("role", o.getString("r")).put("content", o.getString("t")));
+            }
+            body.put("messages", m);
+        }
+
+        HttpURLConnection c = (HttpURLConnection) new URL(endereco).openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(20000); c.setReadTimeout(90000);
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        if (claude) { c.setRequestProperty("x-api-key", key.trim()); c.setRequestProperty("anthropic-version", "2023-06-01"); }
+        else if (gemini) c.setRequestProperty("x-goog-api-key", key.trim());
+        else c.setRequestProperty("Authorization", "Bearer " + key.trim());
+        OutputStream os = c.getOutputStream();
+        os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        os.close();
+
+        int code = c.getResponseCode();
+        String resp = lerTudo(code >= 400 ? c.getErrorStream() : c.getInputStream());
+        c.disconnect();
+        if (code >= 400) {
+            String r = resp.length() > 300 ? resp.substring(0, 300) : resp;
+            String dica = (code == 401 || code == 403) ? " (chave inválida ou sem permissão)" : (code == 429 ? " (limite de uso ou sem crédito)" : (code == 404 ? " (modelo não existe: troque o nome no campo Modelo, na engrenagem)" : ""));
+            return "A IA online respondeu com erro " + code + dica + ":\n" + r;
+        }
+        JSONObject j = new JSONObject(resp);
+        if (claude) return j.getJSONArray("content").getJSONObject(0).getString("text");
+        if (gemini) return j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
+                .getJSONArray("parts").getJSONObject(0).getString("text");
+        return j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
+    }
+
+
+    /** Grava a lista "nome na tela -> pacote" para o módulo achar apps pelo nome (apagar, abrir, música). */
+    private void sincronizarApps() {
+        try {
+            PackageManager pm = getPackageManager();
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            StringBuilder sb = new StringBuilder();
+            for (ResolveInfo ri : pm.queryIntentActivities(i, 0)) {
+                String rot = ri.loadLabel(pm).toString().replace('\t', ' ').replace('\n', ' ').trim();
+                String pk = ri.activityInfo.packageName;
+                String n = java.text.Normalizer.normalize(rot, java.text.Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT)
+                        .replaceAll("[^a-z0-9. ]", " ").replaceAll(" +", " ").trim();
+                sb.append(rot).append('\t').append(pk).append('\t').append(n).append('\n');
+            }
+            String b = Base64.encodeToString(sb.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+            Process p = new ProcessBuilder("su").redirectErrorStream(true).start();
+            OutputStream o = p.getOutputStream();
+            String d = "/data/adb/jarvin";
+            o.write(("mkdir -p " + d + "; printf '%s' '" + b + "' | base64 -d > " + d + "/apps.tsv.new && mv " + d
+                    + "/apps.tsv.new " + d + "/apps.tsv; chmod 644 " + d + "/apps.tsv; exit\n").getBytes());
+            o.flush();
+            p.waitFor();
+        } catch (Exception ignored) { }
     }
 
     private static String jsonStr(String t) {
