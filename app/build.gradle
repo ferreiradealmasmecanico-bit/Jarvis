@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.jarvin.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.jarvin.app"
+        minSdk 26
+        targetSdk 34
+        versionCode 25
+        versionName "2.5"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // assina com a chave de debug para o APK instalar direto no celular
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
