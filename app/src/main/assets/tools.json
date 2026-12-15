@@ -1,0 +1,185 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "executar_jarvin",
+   "description": "Executa UM comando do módulo Jarvin no celular (root) e devolve o texto de saída. Comandos válidos: bateria | economia on | economia off | armazenamento | arquivos grandes [MB] | duplicados | limpar cache | rede | rede velocidade | segurança | escanear | escanear apps | escanear arquivos | alertas | confiar <app> | vigia on | vigia off | apague o app <nome> | apague o arquivo <caminho> | reinstale o app <nome> | apagados | otimize o segundo plano | otimize forte | restaurar | modo visita [minutos] | modo normal | visita lista | lixeira | lixeira esvaziar | apps | fotos | vídeos | áudios | downloads | documentos | capturas | contatos [nome] | ligações | sms [texto] | agenda | notificações | aparelho | o que está aberto | wifi on | wifi off | bluetooth on | bluetooth off | brilho <0-100> | pesquise no celular <termo> | acessos | microfone | aprendi. Use exatamente estas frases.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "comando": {
+      "type": "string",
+      "description": "Frase do comando"
+     }
+    },
+    "required": [
+     "comando"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "abrir_app",
+   "description": "Abre um aplicativo instalado no celular pelo nome que aparece na tela (qualquer app).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "nome": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "nome"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "enviar_mensagem",
+   "description": "Envia uma mensagem de texto para um contato da agenda, por WhatsApp (padrão) ou SMS.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "contato": {
+      "type": "string",
+      "description": "Nome do contato como na agenda"
+     },
+     "texto": {
+      "type": "string"
+     },
+     "canal": {
+      "type": "string",
+      "enum": [
+       "whatsapp",
+       "sms"
+      ]
+     }
+    },
+    "required": [
+     "contato",
+     "texto"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "tocar_musica",
+   "description": "Toca música guardada no celular. Sem consulta, toca as músicas favoritas do usuário.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "consulta": {
+      "type": "string",
+      "description": "Título, artista ou álbum"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "controle_musica",
+   "description": "Controla a música que está tocando.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "acao": {
+      "type": "string",
+      "enum": [
+       "pausar",
+       "continuar",
+       "proxima",
+       "anterior",
+       "parar"
+      ]
+     }
+    },
+    "required": [
+     "acao"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "pesquisar_web",
+   "description": "Pesquisa na internet (vários buscadores) e devolve um resumo do que encontrou.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "consulta": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "consulta"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mensagem_chatgpt",
+   "description": "Abre o app do ChatGPT no celular e envia a mensagem para ele (a resposta aparece só na tela do app).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "texto": {
+      "type": "string",
+      "description": "Mensagem a enviar ao ChatGPT"
+     }
+    },
+    "required": [
+     "texto"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "resumo_do_dia",
+   "description": "Resumo falado do dia: hora, clima, agenda, notícias e bateria.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "bluetooth",
+   "description": "Conecta, desconecta ou lista aparelhos Bluetooth já pareados (fone, caixa de som, carro, teclado). Para só ligar ou desligar o Bluetooth do celular use executar_jarvin com 'bluetooth on' ou 'bluetooth off'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "acao": {
+      "type": "string",
+      "enum": [
+       "conectar",
+       "desconectar",
+       "listar"
+      ]
+     },
+     "nome": {
+      "type": "string",
+      "description": "Nome do aparelho como pareado; vazio se só houver um"
+     }
+    },
+    "required": [
+     "acao"
+    ]
+   }
+  }
+ }
+]

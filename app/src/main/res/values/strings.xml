@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jarvins</string>
+    <string name="acc_desc">Permite ao Jarvins tocar em Enviar no WhatsApp e no ChatGPT quando você pede por voz para mandar uma mensagem.</string>
+</resources>

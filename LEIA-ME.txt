@@ -1,20 +1,40 @@
-APP JARVIS (interface HUD) - como gerar o APK pelo celular, sem computador
-=============================================================================
-1) Crie uma conta gratuita em github.com e um repositório novo (ex.: jarvis-app).
-2) No repositório: "Add file > Upload files" e envie TODO o conteúdo desta pasta
-   (descompacte este zip antes; precisa subir também a pasta oculta .github).
-   Dica: no navegador do celular, use "Versão para computador".
-3) Abra a aba "Actions". O "Gerar APK do Jarvis" roda sozinho (uns 3 a 5 min).
-   Se não rodar: Actions > Gerar APK do Jarvis > Run workflow.
-4) Quando ficar verde, clique na execução e baixe o artefato "Jarvin-APK" (zip com o Jarvin.apk).
-5) Copie o Jarvin.apk para a pasta /sdcard/Jarvin/ do celular.
-6) Abra o Termux (ou terminal) e rode:   su -c jarvin instalar-app
-   (ou reinstale o módulo Jarvin v2.5 no Magisk: ele instala o app sozinho se achar o APK)
-7) Abra o app "Jarvis" e conceda root quando o Magisk perguntar.
+JARVINS 3.0  (bolha + voz + rosto/PIN + palavra de ativação + música)
+=====================================================================
 
-Como funciona
-- A tela é a da sua imagem (nome editável na engrenagem).
-- Tudo que você digita roda como:  su -c "jarvin -y '<texto>'"
-- Na pesquisa, a seção "Fontes" vira cards. Tocar num card abre a página DENTRO do app
-  (navegador interno com voltar, fechar e "abrir no navegador").
-- A tela principal nunca carrega sites; só o navegador interno carrega, e ele não tem acesso root.
+COMO GERAR O APK (pelo GitHub, sem computador)
+1. Antes da primeira execução, configure Settings -> Secrets and variables -> Actions:
+   crie o secret ANDROID_DEBUG_KEYSTORE_BASE64 com o conteúdo Base64 de app/debug.keystore.
+   A chave não é publicada no repositório; é necessária para manter a mesma assinatura dos APKs.
+2. No repositório ferreiradealmasmecanico-bit/Jarvis, abra Actions -> "Gerar APK do Jarvins".
+   Quando terminar, baixe o artefato "Jarvins-APK".
+   Ou abra Releases -> latest para baixar diretamente o arquivo Jarvins-<versão>-<execução>.apk.
+   O workflow baixa o modelo de voz offline (português) e inclui os assets no APK.
+3. Instale o APK. Builds deste projeto mantêm a mesma assinatura e podem atualizar a instalação
+   anterior do Jarvins. O app antigo do repositório Jarvis (pacote com.jarvin.app) é um app separado.
+4. Instale o módulo Jarvin-Magisk-v3_1.zip no Magisk e reinicie. Abra o Jarvins e autorize o root.
+
+NO APP
+- Ao abrir: pede o rosto cadastrado no celular; se falhar, pede o PIN. Se ainda não há rosto, oferece cadastrar.
+- Toque na bolha (ou no microfone) para falar. Diga "jarvin" ou "batom", ou bata duas palmas, para acordar.
+  Sem nenhum comando depois de acordar, toca suas músicas favoritas.
+- Config: servidor de IA (URL, chave, modelo), voz do ElevenLabs (chave + ID da voz), palavras de ativação,
+  força da palma, músicas favoritas, acessibilidade (enviar WhatsApp sozinho).
+- Anexar (clipe) ou "Compartilhar > Jarvins" em uma imagem/PDF/documento, e perguntar por voz.
+
+EXEMPLOS DE FALA
+  "tocar minhas músicas" | "tocar Legião Urbana" | "próxima" | "pausar" | "volume 40"
+  "abrir o instagram" | "manda um zap pra mãe dizendo que chego já" | "pesquisar receita de bolo"
+  "bateria" | "rede" | "escanear apps"  (comandos do módulo Magisk)
+  "apague o app kwai" (pede confirmação por voz: diga "sim")
+  "manda uma mensagem pro ChatGPT dizendo explique a fotossíntese"  (abre o app do ChatGPT e envia)
+  "bom dia"  (resumo falado: hora, clima, agenda, notícias, bateria)
+  "conectar no fone JBL" | "conecta na caixa de som" | "desconectar do fone" | "quais aparelhos bluetooth"
+     (só aparelhos JÁ PAREADOS; pareie a primeira vez nas configurações do celular)
+  "ligar bluetooth" / "desligar bluetooth"  (comando do módulo)
+
+PARA O "BOM DIA" E O CHATGPT FUNCIONAREM
+- Config > "Sua cidade (para o clima)".  Permissão de agenda para ler os compromissos.
+- Config > "Ligar acessibilidade": sem isso o app abre o WhatsApp/ChatGPT com a mensagem pronta,
+  mas você precisa tocar em enviar. (O módulo v3.1 liga a acessibilidade sozinho: su -c "jarvin acessos")
+
+A voz de amostra (docs/voz-jarvis-amostra.mp3) é a referência da voz; o app a usa via ElevenLabs.
