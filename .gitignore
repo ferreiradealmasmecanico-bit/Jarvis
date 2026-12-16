@@ -3,4 +3,3 @@ build/
 local.properties
 app/build/
 app/src/main/assets/model-pt/
-app/debug.keystore

@@ -103,30 +103,53 @@ final class MusicPlayer {
 
     // ---------- comandos ----------
 
-    /** Toca as favoritas (embaralhadas). false se não há nenhuma. */
-    boolean playFavorites(boolean shuffle) {
+    int favoriteCount() {
+        Set<Long> fav = favoriteIds();
+        int n = 0;
+        for (Track t : library(false)) if (fav.contains(t.id)) n++;
+        return n;
+    }
+
+    int normalCount() {
+        return library(false).size() - favoriteCount();
+    }
+
+    /** modo: 1 = favoritas, 2 = normais (as que não são favoritas), 3 = todas. false se não há nenhuma. */
+    boolean playKind(int mode, boolean shuffle) {
+        if (library(false).isEmpty()) library(true);
         Set<Long> fav = favoriteIds();
         List<Track> q = new ArrayList<>();
-        for (Track t : library(false)) if (fav.contains(t.id)) q.add(t);
+        for (Track t : library(false)) {
+            boolean f = fav.contains(t.id);
+            if (mode == 3 || (mode == 1 && f) || (mode == 2 && !f)) q.add(t);
+        }
         if (q.isEmpty()) return false;
         if (shuffle) Collections.shuffle(q);
         startQueue(q, 0);
         return true;
     }
 
-    /** Toca o que combina com a busca. Retorna o título que começou ou null. */
+    /** Toca as favoritas (embaralhadas). false se não há nenhuma. */
+    boolean playFavorites(boolean shuffle) {
+        return playKind(1, shuffle);
+    }
+
+    /** Toca o que combina com a busca (as favoritas primeiro). Retorna o título que começou ou null. */
     String playQuery(String query) {
         String q = Text.norm(query);
         if (q.isEmpty()) return null;
         String[] words = q.split(" ");
+        Set<Long> fav = favoriteIds();
         List<Track> hits = new ArrayList<>();
+        List<Track> rest = new ArrayList<>();
         for (Track t : library(false)) {
             boolean all = true;
             for (String w : words) {
                 if (!t.norm.contains(w)) { all = false; break; }
             }
-            if (all) hits.add(t);
+            if (all) (fav.contains(t.id) ? hits : rest).add(t);
         }
+        hits.addAll(rest);
         if (hits.isEmpty()) return null;
         startQueue(hits, 0);
         return hits.get(0).title;

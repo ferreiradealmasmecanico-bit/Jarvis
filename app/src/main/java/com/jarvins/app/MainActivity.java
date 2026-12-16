@@ -17,6 +17,9 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -27,7 +30,7 @@ import java.util.Calendar;
 import java.util.List;
 
 /** Tela principal: a bolha da IA. Entrada protegida por rosto (cadastrado no celular) ou PIN. */
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements ChatLog.Listener {
     private static final int RC_ATTACH = 1;
     private static final int RC_PERM = 2;
     private static final int RC_CRED = 77;
@@ -40,6 +43,10 @@ public class MainActivity extends Activity {
     private LinearLayout bar;
     private TextView lockBtn;
     private TextView lockMsg;
+    private LinearLayout chatList;
+    private ScrollView chatScroll;
+    private LinearLayout inputRow;
+    private EditText input;
     private boolean unlocked = false;
     private boolean authing = false;
     private long stoppedAt = 0;
@@ -69,6 +76,12 @@ public class MainActivity extends Activity {
         bar.addView(circle("♪", new View.OnClickListener() {
             @Override public void onClick(View v) { toggleMusic(); }
         }));
+        bar.addView(circle("🔍", new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SearchActivity.class)); }
+        }));
+        bar.addView(circle("💬", new View.OnClickListener() {
+            @Override public void onClick(View v) { openOverlay(); }
+        }));
         bar.addView(circle("⚙", new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
         }));
@@ -76,6 +89,51 @@ public class MainActivity extends Activity {
         blp.gravity = Gravity.BOTTOM;
         blp.bottomMargin = dp(36);
         root.addView(bar, blp);
+
+        // ----- conversa por texto: histórico + barra para escrever -----
+        chatScroll = new ScrollView(this);
+        chatList = new LinearLayout(this);
+        chatList.setOrientation(LinearLayout.VERTICAL);
+        chatList.setPadding(dp(12), dp(4), dp(12), dp(4));
+        chatScroll.addView(chatList, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170));
+        clp.gravity = Gravity.BOTTOM;
+        clp.bottomMargin = dp(150);
+        root.addView(chatScroll, clp);
+
+        inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        input = new EditText(this);
+        input.setHint("Escreva para o Jarvins…");
+        input.setHintTextColor(0x66FFFFFF);
+        input.setTextColor(0xFFFFFFFF);
+        input.setTextSize(15);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        GradientDrawable ig = new GradientDrawable();
+        ig.setCornerRadius(dp(24));
+        ig.setColor(0x33104A8A);
+        ig.setStroke(dp(2), 0xFF2FB8FF);
+        input.setBackground(ig);
+        input.setPadding(dp(16), 0, dp(16), 0);
+        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int id, android.view.KeyEvent e) {
+                sendTyped();
+                return true;
+            }
+        });
+        inputRow.addView(input, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        TextView sendBtn = circle("➤", new View.OnClickListener() {
+            @Override public void onClick(View v) { sendTyped(); }
+        });
+        inputRow.addView(sendBtn);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        ilp.gravity = Gravity.BOTTOM;
+        ilp.bottomMargin = dp(94);
+        ilp.leftMargin = dp(12);
+        ilp.rightMargin = dp(6);
+        root.addView(inputRow, ilp);
 
         lockBtn = new TextView(this);
         lockBtn.setText("🔒  Entrar com rosto ou PIN");
@@ -122,6 +180,9 @@ public class MainActivity extends Activity {
         Hub.uiVisible = true;
         if (unlocked && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 60000) unlocked = false;
         updateUi();
+        ChatLog.addListener(this);
+        renderChat();
+        if (unlocked) startVoice();   // reabre o serviço com o app visível: devolve o acesso ao microfone em segundo plano
         boolean fromWake = getIntent() != null && getIntent().getBooleanExtra("wake", false);
         if (getIntent() != null) getIntent().removeExtra("wake");
         if (!unlocked && !fromWake) authenticate();
@@ -130,6 +191,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        ChatLog.removeListener(this);
         Hub.uiVisible = false;
         stoppedAt = System.currentTimeMillis();
     }
@@ -229,7 +291,11 @@ public class MainActivity extends Activity {
                 AppIndex.exportForModule(MainActivity.this);
                 if (!accessAsked) {
                     accessAsked = true;
-                    if (Root.available()) Root.jarvin("acessos", 90);
+                    if (Root.available()) {
+                        Overlay.grantViaRoot();
+                        Root.jarvin("acessos", 90);
+                        if (Overlay.canDraw(MainActivity.this)) VoiceService.reload(MainActivity.this);
+                    }
                 }
             }
         }).start();
@@ -243,6 +309,7 @@ public class MainActivity extends Activity {
                 }
             }).start();
         }
+        askOverlayOnce();
         if (pendingShare != null) {
             Uri u = pendingShare;
             pendingShare = null;
@@ -344,9 +411,83 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------- conversa por texto ----------
+
+    private void sendTyped() {
+        String t = input.getText().toString().trim();
+        if (t.isEmpty() || !unlocked) return;
+        input.setText("");
+        Assistant.ask(this, t, Prefs.bool(this, "speak_typed", false));
+    }
+
+    @Override
+    public void onChanged(ChatLog.Msg m, boolean added) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() { renderChat(); }
+        });
+    }
+
+    private void renderChat() {
+        if (chatList == null) return;
+        chatList.removeAllViews();
+        List<ChatLog.Msg> all = ChatLog.snapshot();
+        for (int i = Math.max(0, all.size() - 8); i < all.size(); i++) {
+            ChatLog.Msg m = all.get(i);
+            TextView t = new TextView(this);
+            t.setText(m.text);
+            t.setTextSize(14);
+            t.setMaxWidth(dp(300));
+            t.setPadding(dp(10), dp(6), dp(10), dp(6));
+            boolean user = m.role.equals("user");
+            t.setTextColor(user ? 0xFFFFFFFF : 0xFFDDF6FF);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(14));
+            g.setColor(user ? 0xFF1B5FA8 : m.role.equals("info") ? 0x22104A8A : 0xCC0E2A4D);
+            t.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = user ? Gravity.END : Gravity.START;
+            lp.setMargins(0, dp(3), 0, dp(3));
+            chatList.addView(t, lp);
+        }
+        chatScroll.post(new Runnable() {
+            @Override public void run() { chatScroll.fullScroll(View.FOCUS_DOWN); }
+        });
+    }
+
+    // ---------- bolha sobre outros apps ----------
+
+    private void openOverlay() {
+        if (!Overlay.canDraw(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Jarvins sobre outros apps")
+                    .setMessage("Para o Jarvins ficar por cima do WhatsApp, do ChatGPT e de outros apps, permita “Exibir sobre outros apps”.")
+                    .setPositiveButton("Permitir", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) {
+                            try {
+                                startActivity(Overlay.permissionIntent(MainActivity.this));
+                            } catch (Exception ignored) { }
+                        }
+                    })
+                    .setNegativeButton("Agora não", null).show();
+            return;
+        }
+        Prefs.putBool(this, "overlay_on", true);
+        VoiceService.reload(this);
+        Toast.makeText(this, "A bolha do Jarvins fica sobre os outros apps. Toque nela para escrever.", Toast.LENGTH_LONG).show();
+        moveTaskToBack(true);
+    }
+
+    private void askOverlayOnce() {
+        if (Overlay.canDraw(this) || Prefs.bool(this, "overlay_asked", false) || Root.available()) return;
+        Prefs.putBool(this, "overlay_asked", true);
+        openOverlay();
+    }
+
     // ---------- visual ----------
 
     private void updateUi() {
+        chatScroll.setVisibility(unlocked ? View.VISIBLE : View.GONE);
+        inputRow.setVisibility(unlocked ? View.VISIBLE : View.GONE);
         bar.setVisibility(unlocked ? View.VISIBLE : View.GONE);
         lockBtn.setVisibility(unlocked ? View.GONE : View.VISIBLE);
         if (unlocked) lockMsg.setText("");
@@ -355,7 +496,7 @@ public class MainActivity extends Activity {
     private TextView circle(String label, View.OnClickListener l) {
         TextView t = new TextView(this);
         t.setText(label);
-        t.setTextSize(22);
+        t.setTextSize(19);
         t.setTextColor(0xFFB8F3FF);
         t.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
@@ -363,8 +504,8 @@ public class MainActivity extends Activity {
         g.setColor(0x33104A8A);
         g.setStroke(dp(2), 0xFF2FB8FF);
         t.setBackground(g);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(64));
-        lp.setMargins(dp(10), 0, dp(10), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        lp.setMargins(dp(5), 0, dp(5), 0);
         t.setLayoutParams(lp);
         t.setOnClickListener(l);
         return t;

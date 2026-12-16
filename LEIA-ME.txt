@@ -1,16 +1,14 @@
-JARVINS 3.0  (bolha + voz + rosto/PIN + palavra de ativação + música)
+JARVINS 3.2  (bolha + voz + palmas + música favoritas/normais + pesquisa + sobre outros apps)
 =====================================================================
 
 COMO GERAR O APK (pelo GitHub, sem computador)
-1. Antes da primeira execução, configure Settings -> Secrets and variables -> Actions:
-   crie o secret ANDROID_DEBUG_KEYSTORE_BASE64 com o conteúdo Base64 de app/debug.keystore.
-   A chave não é publicada no repositório; é necessária para manter a mesma assinatura dos APKs.
-2. No repositório ferreiradealmasmecanico-bit/Jarvis, abra Actions -> "Gerar APK do Jarvins".
-   Quando terminar, baixe o artefato "Jarvins-APK".
-   Ou abra Releases -> latest para baixar diretamente o arquivo Jarvins-<versão>-<execução>.apk.
-   O workflow baixa o modelo de voz offline (português) e inclui os assets no APK.
-3. Instale o APK. Builds deste projeto mantêm a mesma assinatura e podem atualizar a instalação
-   anterior do Jarvins. O app antigo do repositório Jarvis (pacote com.jarvin.app) é um app separado.
+1. No repositório do Jarvin-APK, apague os arquivos antigos e envie TODO o conteúdo desta pasta
+   (inclusive a pasta oculta ".github").
+2. Aba Actions -> "Gerar APK do Jarvins" -> quando terminar, baixe o artefato "Jarvins-APK".
+   Ele baixa sozinho o modelo de voz offline (português) para ouvir "jarvin" / "batom".
+3. Instale o app-debug.apk. A compilação usa a chave debug padrão do Android e não exige keystore personalizado.
+   Como cada runner do GitHub Actions pode gerar uma chave diferente, talvez seja necessário desinstalar a
+   versão anterior antes de instalar uma nova; isso apaga os dados locais do app.
 4. Instale o módulo Jarvin-Magisk-v3_1.zip no Magisk e reinicie. Abra o Jarvins e autorize o root.
 
 NO APP
@@ -38,3 +36,47 @@ PARA O "BOM DIA" E O CHATGPT FUNCIONAREM
   mas você precisa tocar em enviar. (O módulo v3.1 liga a acessibilidade sozinho: su -c "jarvin acessos")
 
 A voz de amostra (docs/voz-jarvis-amostra.mp3) é a referência da voz; o app a usa via ElevenLabs.
+
+
+======================================================================
+NOVIDADES DA VERSÃO 3.2
+======================================================================
+
+1) RESPONDE MAIS RÁPIDO
+- A resposta da IA é falada frase por frase, enquanto ainda está sendo escrita (precisa de servidor que aceite "stream").
+- Perguntas comuns não mandam a lista de ferramentas para a IA (menos espera). Respostas curtas por padrão.
+- ElevenLabs usa o modelo eleven_flash_v2_5 (o mais rápido); a próxima frase já é baixada enquanto a anterior toca.
+- Dizendo "Jarvin, toca música" na mesma frase, o app já entende sem esperar o Google.
+
+2) MÚSICAS: FAVORITAS E NORMAIS
+- Config > Escolher músicas: abas Todas / Favoritas / Normais. "Normais" = as que não são favoritas.
+- Fale: "toca as favoritas" | "toca as normais" | "toca todas". Se disser só "toca música", o Jarvins pergunta
+  "Quer ouvir as favoritas ou as normais?" e escuta sua resposta. Ele sempre diz qual está tocando.
+- "Bom dia": começa tocando as FAVORITAS (cerca de 6 s) e então fala o resumo do dia por cima.
+
+3) MODO PESQUISA DINÂMICO
+- "pesquisar X", "modo pesquisa", "mostre imagens de X", "vídeos de X", ou o botão da lupa.
+- Mostra: resumo em texto, sites, imagens e vídeos, aparecendo conforme ficam prontos (abas Tudo/Imagens/Vídeos/Sites).
+- Sites abrem dentro do app; vídeos abrem no YouTube.
+- Sem chave de API: usa Wikipédia, DuckDuckGo/Bing, Wikimedia Commons e YouTube. Esses sites às vezes mudam o formato
+  das páginas; se algo parar de aparecer, me avise que eu ajusto.
+
+4) SOBRE OUTROS APPS (WhatsApp, ChatGPT...) E BARRA PARA ESCREVER
+- Config > "Permitir sobre outros apps" (com root, é automático). Aparece uma bolha que você arrasta; toque nela:
+  abre o painel com a barra de escrever. Escolha: Jarvins | ChatGPT | WhatsApp | Pesquisa.
+- Na tela principal também há a barra de escrever e o histórico da conversa.
+- Para LER e RESPONDER mensagens: Config > "Permitir ler e responder mensagens (notificações)".
+  Mensagens novas aparecem no painel com [Responder] [Ler em voz alta] [Sugerir com IA].
+  Fale: "tem mensagem nova?" | "responde pro João dizendo que já vou" | "responde com IA" (ele sugere e você diz sim).
+- ChatGPT: escrevendo no painel (modo ChatGPT) ou por voz, o app envia e, com a acessibilidade ligada, tenta ler
+  a resposta de volta (melhor esforço: depende da tela do app do ChatGPT).
+
+5) AUDIÇÃO MELHORADA
+- PALMAS: agora detecta o SOM da palma (estalo forte comparado ao barulho do ambiente), sem precisar falar nada.
+  Config > "Sensibilidade das palmas (1 a 10)" e "Quantas palmas (1 a 3)". Padrão: 7 e 2.
+- VOZ: ganho automático para a voz de longe, mais variações de "jarvin" aceitas (jarvis, jarvim, javim...),
+  tenta de novo se o Google não ouvir, e usa o reconhecimento offline se a internet falhar.
+- TESTE AO VIVO: Config > "Teste de audição": barra de volume do microfone, o que ele entendeu, e contadores de palmas.
+  Use para ajustar a sensibilidade.
+- Se o microfone ficar mudo (acontece no Android 11 depois de reiniciar o celular): o app tenta outra fonte de áudio,
+  reinicia a escuta (com root) e avisa por notificação. Abrir o Jarvins uma vez também resolve.

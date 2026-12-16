@@ -33,11 +33,30 @@ final class Net {
         }
     }
 
+    /** GET com User-Agent de navegador (e Referer opcional), para buscadores que bloqueiam clientes simples. */
+    static String getUa(String url, int readMs, String ua, String referer) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(readMs);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", ua);
+            c.setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.5");
+            c.setRequestProperty("Cookie", "CONSENT=YES+1");
+            if (referer != null) c.setRequestProperty("Referer", referer);
+            int code = c.getResponseCode();
+            if (code >= 400) throw new IOException("HTTP " + code);
+            return new String(readAll(c.getInputStream()), "UTF-8");
+        } finally {
+            c.disconnect();
+        }
+    }
+
     static String postJson(String url, String body, String bearer, int readMs) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setRequestMethod("POST");
-            c.setConnectTimeout(15000);
+            c.setConnectTimeout(8000);
             c.setReadTimeout(readMs);
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");

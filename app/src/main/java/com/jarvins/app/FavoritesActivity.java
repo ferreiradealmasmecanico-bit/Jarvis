@@ -3,7 +3,9 @@ package com.jarvins.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -28,6 +30,8 @@ public class FavoritesActivity extends Activity {
     private BaseAdapter adapter;
     private TextView info;
     private EditText search;
+    private int filter = 0;   // 0 todas, 1 favoritas, 2 normais
+    private final TextView[] chips = new TextView[3];
 
     @Override
     protected void onCreate(Bundle b) {
@@ -38,7 +42,7 @@ public class FavoritesActivity extends Activity {
         col.setPadding(dp(16), dp(24), dp(16), dp(8));
 
         TextView t = new TextView(this);
-        t.setText("Músicas favoritas");
+        t.setText("Biblioteca de músicas");
         t.setTextSize(22);
         t.setTextColor(0xFFB8F3FF);
         col.addView(t);
@@ -47,6 +51,30 @@ public class FavoritesActivity extends Activity {
         info.setTextColor(0x99B8F3FF);
         info.setTextSize(13);
         col.addView(info);
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names = {"Todas", "★ Favoritas", "Normais"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            TextView c = new TextView(this);
+            c.setText(names[i]);
+            c.setTextSize(14);
+            c.setTextColor(0xFFB8F3FF);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(dp(8), dp(8), dp(8), dp(8));
+            c.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    filter = idx;
+                    applyFilter();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(dp(2), dp(8), dp(2), dp(4));
+            tabs.addView(c, lp);
+            chips[i] = c;
+        }
+        col.addView(tabs);
 
         search = new EditText(this);
         search.setHint("Buscar música ou artista");
@@ -120,7 +148,17 @@ public class FavoritesActivity extends Activity {
         String q = Text.norm(search.getText().toString());
         shown.clear();
         for (MusicPlayer.Track t : all) {
+            boolean isFav = fav.contains(t.id);
+            if (filter == 1 && !isFav) continue;
+            if (filter == 2 && isFav) continue;
             if (q.isEmpty() || t.norm.contains(q)) shown.add(t);
+        }
+        for (int i = 0; i < 3; i++) {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(16));
+            g.setColor(i == filter ? 0x66104A8A : 0x22104A8A);
+            g.setStroke(dp(1), i == filter ? 0xFF2FB8FF : 0x552FB8FF);
+            chips[i].setBackground(g);
         }
         adapter.notifyDataSetChanged();
         updateInfo();
@@ -128,7 +166,8 @@ public class FavoritesActivity extends Activity {
 
     private void updateInfo() {
         info.setText(all.isEmpty() ? "Nenhuma música encontrada (confira a permissão de arquivos)."
-                : fav.size() + " favorita(s) de " + all.size() + " músicas. Marque as que devem tocar quando eu acordar.");
+                : fav.size() + " favorita(s) e " + (all.size() - fav.size()) + " normal(is). As favoritas tocam quando eu acordo e no “bom dia”; "
+                + "as normais são as outras. Diga “toca as favoritas” ou “toca as normais”.");
     }
 
     @Override

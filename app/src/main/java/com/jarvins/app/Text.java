@@ -37,15 +37,37 @@ final class Text {
         return prev[b.length()];
     }
 
-    /** Compara uma palavra ouvida com a palavra de ativação (tolera erro de reconhecimento). */
+    /** Chave fonética simples do português: junta letras que soam parecido (ch/x/j, c/k/qu, s/z...). */
+    static String phon(String s) {
+        String x = s.replace(" ", "");
+        x = x.replace("ch", "j").replace("sh", "j").replace("x", "j").replace("ph", "f")
+                .replace("qu", "k").replace("ck", "k").replace("ss", "s").replace("rr", "r");
+        StringBuilder sb = new StringBuilder(x.length());
+        for (int i = 0; i < x.length(); i++) {
+            char c = x.charAt(i);
+            char nx = i + 1 < x.length() ? x.charAt(i + 1) : ' ';
+            if (c == 'h') continue;
+            if (c == 'c') c = (nx == 'e' || nx == 'i') ? 's' : 'k';
+            else if (c == 'g' && (nx == 'e' || nx == 'i')) c = 'j';
+            else if (c == 'y') c = 'i';
+            else if (c == 'z') c = 's';
+            else if (c == 'w') c = 'v';
+            else if (c == 'm' && i == x.length() - 1) c = 'n';
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /** Compara uma palavra ouvida com a palavra de ativação (tolera erro de reconhecimento e sotaque). */
     static boolean wakeMatch(String heard, String wake) {
         if (heard == null || wake == null || heard.isEmpty() || wake.isEmpty()) return false;
         if (heard.equals(wake)) return true;
-        if (heard.length() < wake.length() - 1) return false;
-        if (heard.charAt(0) != wake.charAt(0)) return false;
-        if (Math.abs(heard.length() - wake.length()) > 2) return false;
-        int lim = wake.length() >= 6 ? 2 : 1;
-        return lev(heard, wake) <= lim;
+        String a = phon(heard);
+        String b = phon(wake);
+        if (a.equals(b)) return true;
+        if (a.length() < 4 || b.length() < 4) return false;
+        if (Math.abs(a.length() - b.length()) > 1) return false;
+        return lev(a, b) <= 1;
     }
 
     /** Limpa o texto para ser falado: sem ANSI, markdown, links, emojis, e curto. */

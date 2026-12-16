@@ -116,10 +116,15 @@ final class Messenger {
 
     /** Abre o app do ChatGPT com a mensagem e (com a acessibilidade ligada) toca em enviar. */
     static String sendToChatGpt(Context c, String text) {
+        return sendToChatGpt(c, text, false);
+    }
+
+    /** @param speakAnswer lê a resposta do ChatGPT em voz alta (se a acessibilidade conseguir ler a tela) */
+    static String sendToChatGpt(Context c, String text, boolean speakAnswer) {
         String pkg = "com.openai.chatgpt";
         if (!AppIndex.isInstalled(c, pkg)) return "O app do ChatGPT não está instalado.";
         boolean auto = JarvinsAccessibility.connected;
-        if (auto) JarvinsAccessibility.armChatGpt(text);
+        if (auto) JarvinsAccessibility.armChatGpt(text, speakAnswer);
         boolean started = false;
         try {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")

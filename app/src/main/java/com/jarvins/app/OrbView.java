@@ -80,8 +80,8 @@ public class OrbView extends View {
         for (float y = 0; y < h; y += 56f) c.drawLine(0, y, w, y, grid);
 
         float cx = w / 2f;
-        float cy = h * 0.40f;
-        float r = Math.min(w, h) * 0.30f;
+        float cy = h * 0.30f;
+        float r = Math.min(w, h) * 0.24f;
 
         halo.setShader(new RadialGradient(cx, cy, r * 1.8f,
                 new int[]{0x552FB8FF, 0x222F6BFF, 0x00040A1A}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));

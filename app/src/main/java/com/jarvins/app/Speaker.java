@@ -19,7 +19,12 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.util.Locale;
 import java.util.Random;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -49,43 +54,139 @@ final class Speaker {
         ctx = c;
     }
 
+    private static final class Item {
+        String text;
+        Future<File> file;
+    }
+
+    private final LinkedBlockingQueue<Item> queue = new LinkedBlockingQueue<>();
+    private final ExecutorService fetchPool = Executors.newFixedThreadPool(2);
+    private final Object idle = new Object();
+    private int pending = 0;
+    private Thread worker;
+
     /** Fala o texto e só retorna quando termina (chame fora da thread principal). */
     void speak(String text) {
-        String clean = Text.forSpeech(text, 1100);
+        enqueue(text);
+        waitIdle();
+    }
+
+    /**
+     * Põe uma frase na fila de fala. A voz da próxima frase já é baixada enquanto a anterior toca,
+     * então respostas longas (ou transmitidas aos poucos pela IA) começam a falar quase de imediato.
+     */
+    void enqueue(String text) {
+        final String clean = Text.forSpeech(text, 700);
         if (clean.isEmpty()) return;
+        Item it = new Item();
+        it.text = clean;
+        final String key = Prefs.str(ctx, "eleven_key", "").trim();
+        final String voice = Prefs.str(ctx, "eleven_voice", "").trim();
+        if (!key.isEmpty() && !voice.isEmpty()) {
+            final String model = Prefs.str(ctx, "eleven_model", "eleven_flash_v2_5").trim();
+            it.file = fetchPool.submit(new Callable<File>() {
+                @Override public File call() throws Exception {
+                    File f = File.createTempFile("tts", ".mp3", ctx.getCacheDir());
+                    FileOutputStream fo = new FileOutputStream(f);
+                    try {
+                        fo.write(eleven(clean, key, voice, model));
+                    } finally {
+                        fo.close();
+                    }
+                    return f;
+                }
+            });
+        }
+        boolean begin;
+        synchronized (idle) {
+            begin = pending == 0;
+            pending++;
+        }
+        if (begin) beginSpeaking();
+        ensureWorker();
+        queue.add(it);
+    }
+
+    /** Espera a fila de fala esvaziar. */
+    void waitIdle() {
+        long end = System.currentTimeMillis() + 180000;
+        synchronized (idle) {
+            while (pending > 0 && System.currentTimeMillis() < end) {
+                try {
+                    idle.wait(500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private synchronized void ensureWorker() {
+        if (worker != null && worker.isAlive()) return;
+        worker = new Thread(new Runnable() {
+            @Override public void run() { loop(); }
+        }, "jarvins-fala");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void loop() {
+        while (true) {
+            Item it;
+            try {
+                it = queue.take();
+            } catch (InterruptedException e) {
+                return;
+            }
+            try {
+                play(it);
+            } catch (Throwable ignored) { }
+            boolean end;
+            synchronized (idle) {
+                pending--;
+                end = pending == 0;
+            }
+            if (end) endSpeaking();
+            synchronized (idle) {
+                idle.notifyAll();
+            }
+        }
+    }
+
+    private void play(Item it) {
+        boolean done = false;
+        if (it.file != null) {
+            File f = null;
+            try {
+                f = it.file.get(45, TimeUnit.SECONDS);
+                playFile(f);
+                done = true;
+            } catch (Exception e) {
+                done = false;
+            } finally {
+                if (f != null) f.delete();
+            }
+        }
+        if (!done) speakAndroid(it.text);
+    }
+
+    private void beginSpeaking() {
         MusicPlayer.get(ctx).duck(true);
         Hub.state = Hub.SPEAKING;
         speaking = true;
         startPulse();
-        try {
-            String key = Prefs.str(ctx, "eleven_key", "").trim();
-            String voice = Prefs.str(ctx, "eleven_voice", "").trim();
-            boolean done = false;
-            if (!key.isEmpty() && !voice.isEmpty()) {
-                try {
-                    File f = File.createTempFile("tts", ".mp3", ctx.getCacheDir());
-                    FileOutputStream fo = new FileOutputStream(f);
-                    fo.write(eleven(clean, key, voice));
-                    fo.close();
-                    playFile(f);
-                    f.delete();
-                    done = true;
-                } catch (Exception e) {
-                    done = false;
-                }
-            }
-            if (!done) speakAndroid(clean);
-        } finally {
-            speaking = false;
-            Hub.level = 0f;
-            Hub.state = Hub.IDLE;
-            MusicPlayer.get(ctx).duck(false);
-        }
+    }
+
+    private void endSpeaking() {
+        speaking = false;
+        Hub.level = 0f;
+        Hub.state = Hub.IDLE;
+        MusicPlayer.get(ctx).duck(false);
     }
 
     // ---------- ElevenLabs ----------
 
-    private byte[] eleven(String text, String key, String voice) throws Exception {
+    private byte[] eleven(String text, String key, String voice, String model) throws Exception {
         URL u = new URL("https://api.elevenlabs.io/v1/text-to-speech/" + URLEncoder.encode(voice, "UTF-8")
                 + "?output_format=mp3_44100_64");
         HttpURLConnection c = (HttpURLConnection) u.openConnection();
@@ -99,7 +200,7 @@ final class Speaker {
             c.setRequestProperty("Accept", "audio/mpeg");
             JSONObject b = new JSONObject();
             b.put("text", text);
-            b.put("model_id", "eleven_multilingual_v2");
+            b.put("model_id", model.isEmpty() ? "eleven_flash_v2_5" : model);
             c.getOutputStream().write(b.toString().getBytes("UTF-8"));
             int code = c.getResponseCode();
             if (code != 200) throw new IOException("HTTP " + code);

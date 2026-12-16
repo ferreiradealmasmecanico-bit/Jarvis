@@ -6,6 +6,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.hardware.biometrics.BiometricManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -14,6 +16,7 @@ import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -26,6 +29,16 @@ public class SettingsActivity extends Activity {
     private CheckBox cbGoogle;
     private CheckBox cbWake;
     private LinearLayout col;
+    private final Map<String, CheckBox> checks = new LinkedHashMap<>();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private TextView live;
+    private ProgressBar liveBar;
+    private final Runnable liveTick = new Runnable() {
+        @Override public void run() {
+            updateLive();
+            ui.postDelayed(this, 200);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -49,6 +62,7 @@ public class SettingsActivity extends Activity {
         hint("Coloque a chave e o ID da voz \"Jarvis (UCM)\". Sem isso (ou sem internet), uso a voz em português do Android.");
         field("Chave do ElevenLabs", "eleven_key", "", true);
         field("ID da voz", "eleven_voice", "", false);
+        field("Modelo da voz (eleven_flash_v2_5 = o mais rápido)", "eleven_model", "eleven_flash_v2_5", false);
 
         section("Resumo do \"bom dia\"");
         field("Sua cidade (para o clima)", "cidade", "", false);
@@ -56,9 +70,45 @@ public class SettingsActivity extends Activity {
 
         section("Acordar a IA");
         field("Palavras (separadas por vírgula)", "wake_words", "jarvin,jarvis,batom", false);
-        field("Força da palma (maior = exige palma mais forte)", "clap_thr", "6000", false);
         cbGoogle = check("Entender comandos pelo reconhecimento do Google (mais preciso, precisa de internet)", "use_google", true);
-        cbWake = check("Abrir a tela da bolha quando acordar", "open_on_wake", true);
+        cbWake = check("Abrir a tela da bolha quando acordar (se a bolha sobre outros apps estiver desligada)", "open_on_wake", true);
+        check("Entender o comando na mesma frase (“Jarvin, toca música”) — mais rápido", "fast_cmd", true);
+
+        section("Palmas (o Jarvins ouve o SOM das palmas)");
+        hint("Bata as palmas perto do celular. Se não acordar, aumente a sensibilidade; se acordar sozinho, diminua.");
+        field("Sensibilidade das palmas (1 a 10)", "clap_sens", "7", false);
+        field("Quantas palmas seguidas (1 a 3)", "clap_count", "2", false);
+
+        section("Teste de audição (ao vivo)");
+        hint("Fale “Jarvin” ou bata palmas e veja se ele percebe. Precisa estar com a escuta ligada.");
+        liveBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        liveBar.setMax(100);
+        col.addView(liveBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
+        live = new TextView(this);
+        live.setTextSize(13);
+        live.setTextColor(0xFFB8F3FF);
+        live.setPadding(0, dp(6), 0, 0);
+        col.addView(live);
+        button("Zerar contadores", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Hub.claps = 0;
+                Hub.hits = 0;
+                Hub.wakes = 0;
+                Hub.heard = "";
+            }
+        });
+
+        section("Sobre outros apps e mensagens");
+        check("Mostrar a bolha do Jarvins sobre os outros apps (WhatsApp, ChatGPT…)", "overlay_on", true);
+        check("Falar a resposta também quando eu escrevo", "speak_typed", false);
+        check("Avisar em voz alta quando chegar mensagem", "announce_msgs", false);
+        check("Ler em voz alta a resposta do ChatGPT", "speak_chatgpt", true);
+        button("Permitir “sobre outros apps”", new View.OnClickListener() {
+            @Override public void onClick(View v) { grantOverlay(); }
+        });
+        button("Permitir ler e responder mensagens (notificações)", new View.OnClickListener() {
+            @Override public void onClick(View v) { grantNotifications(); }
+        });
 
         section("Músicas");
         button("Escolher músicas favoritas", new View.OnClickListener() {
@@ -98,8 +148,7 @@ public class SettingsActivity extends Activity {
         for (Map.Entry<String, EditText> e : fields.entrySet()) {
             Prefs.putStr(this, e.getKey(), e.getValue().getText().toString().trim());
         }
-        Prefs.putBool(this, "use_google", cbGoogle.isChecked());
-        Prefs.putBool(this, "open_on_wake", cbWake.isChecked());
+        for (Map.Entry<String, CheckBox> e : checks.entrySet()) Prefs.putBool(this, e.getKey(), e.getValue().isChecked());
         VoiceService.reload(this);
         Toast.makeText(this, "Salvo", Toast.LENGTH_SHORT).show();
     }
@@ -110,8 +159,71 @@ public class SettingsActivity extends Activity {
         for (Map.Entry<String, EditText> e : fields.entrySet()) {
             Prefs.putStr(this, e.getKey(), e.getValue().getText().toString().trim());
         }
-        Prefs.putBool(this, "use_google", cbGoogle.isChecked());
-        Prefs.putBool(this, "open_on_wake", cbWake.isChecked());
+        for (Map.Entry<String, CheckBox> e : checks.entrySet()) Prefs.putBool(this, e.getKey(), e.getValue().isChecked());
+        ui.removeCallbacks(liveTick);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ui.post(liveTick);
+        Overlay.get(this).sync(VoiceService.alive);
+    }
+
+    private void updateLive() {
+        int pct = (int) Math.min(100.0, Hub.micPeak * 100.0 / 16000.0);
+        liveBar.setProgress(pct);
+        StringBuilder sb = new StringBuilder();
+        if (!VoiceService.alive) sb.append("⚠ A escuta está desligada. Abra o Jarvins e entre com o rosto/PIN.\n");
+        if (Hub.micSilent) sb.append("⚠ O microfone está mudo. Abra o Jarvins uma vez para reativar a escuta em segundo plano.\n");
+        sb.append("Microfone: ").append(Hub.micState).append('\n');
+        sb.append("Ele entendeu: ").append(Hub.heard.isEmpty() ? "(nada ainda)" : Hub.heard).append('\n');
+        sb.append("Palmas completas: ").append(Hub.claps).append("    Batidas fortes percebidas: ").append(Hub.hits).append('\n');
+        sb.append("Vezes que ouviu o nome: ").append(Hub.wakes);
+        live.setText(sb.toString());
+    }
+
+    private void grantOverlay() {
+        if (Overlay.canDraw(this)) {
+            Toast.makeText(this, "Já está permitido.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Overlay.grantViaRoot();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (Overlay.canDraw(SettingsActivity.this)) {
+                            Toast.makeText(SettingsActivity.this, "Permitido.", Toast.LENGTH_SHORT).show();
+                            VoiceService.reload(SettingsActivity.this);
+                        } else {
+                            try {
+                                startActivity(Overlay.permissionIntent(SettingsActivity.this));
+                            } catch (Exception ignored) { }
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void grantNotifications() {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Overlay.grantViaRoot();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (MessageListener.connected) {
+                            Toast.makeText(SettingsActivity.this, "Já está permitido.", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        try {
+                            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                        } catch (Exception ignored) { }
+                    }
+                });
+            }
+        }).start();
     }
 
     private void grantAccess() {
@@ -192,6 +304,7 @@ public class SettingsActivity extends Activity {
         c.setTextColor(0xFFB8F3FF);
         c.setChecked(Prefs.bool(this, key, def));
         col.addView(c);
+        checks.put(key, c);
         return c;
     }
 
